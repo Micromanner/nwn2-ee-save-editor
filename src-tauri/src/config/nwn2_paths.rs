@@ -374,15 +374,15 @@ impl NWN2Paths {
     }
 
     pub fn data(&self) -> Option<PathBuf> {
-        self.game_folder.as_ref().map(|g| g.join("Data"))
+        self.game_folder.as_ref().map(|g| child_ci(g, "data"))
     }
 
     pub fn enhanced(&self) -> Option<PathBuf> {
-        self.game_folder.as_ref().map(|g| g.join("enhanced"))
+        self.game_folder.as_ref().map(|g| child_ci(g, "enhanced"))
     }
 
     pub fn enhanced_data(&self) -> Option<PathBuf> {
-        self.game_folder.as_ref().map(|g| g.join("enhanced/Data"))
+        self.enhanced().map(|e| child_ci(&e, "data"))
     }
 
     /// The base talk table for the editor language: EE ships one per language
@@ -391,34 +391,37 @@ impl NWN2Paths {
         let game = self.game_folder.as_ref()?;
         let localized = self
             .localization_folder()
-            .map(|dir| dir.join("dialog.tlk"))
+            .map(|dir| child_ci(&dir, "dialog.tlk"))
             .filter(|p| p.is_file());
-        Some(localized.unwrap_or_else(|| game.join("dialog.tlk")))
+        Some(localized.unwrap_or_else(|| child_ci(game, "dialog.tlk")))
     }
 
     /// The English base talk table, whatever the editor language.
     pub fn english_dialog_tlk(&self) -> Option<PathBuf> {
         let game = self.game_folder.as_ref()?;
-        let localized = game
-            .join("localization")
-            .join(GameLanguage::English.localization_folder())
-            .join("dialog.tlk");
+        let localized = child_ci(
+            &child_ci(
+                &child_ci(game, "localization"),
+                GameLanguage::English.localization_folder(),
+            ),
+            "dialog.tlk",
+        );
         Some(if localized.is_file() {
             localized
         } else {
-            game.join("dialog.tlk")
+            child_ci(game, "dialog.tlk")
         })
     }
 
     /// `localization/<language>` for the editor language when it exists,
     /// else the English one.
     pub fn localization_folder(&self) -> Option<PathBuf> {
-        let root = self.game_folder.as_ref()?.join("localization");
-        let wanted = root.join(game_language().localization_folder());
+        let root = child_ci(self.game_folder.as_ref()?, "localization");
+        let wanted = child_ci(&root, game_language().localization_folder());
         if wanted.is_dir() {
             return Some(wanted);
         }
-        let english = root.join(GameLanguage::English.localization_folder());
+        let english = child_ci(&root, GameLanguage::English.localization_folder());
         english.is_dir().then_some(english)
     }
 
@@ -446,7 +449,7 @@ impl NWN2Paths {
 
     /// Install `hak` folder; shipped content (Westgate) keeps its HAKs here.
     pub fn install_hak_dir(&self) -> Option<PathBuf> {
-        self.game_folder.as_ref().map(|g| g.join("hak"))
+        self.game_folder.as_ref().map(|g| child_ci(g, "hak"))
     }
 
     pub fn modules_dir(&self) -> Option<PathBuf> {
@@ -454,17 +457,15 @@ impl NWN2Paths {
     }
 
     pub fn install_modules_dir(&self) -> Option<PathBuf> {
-        self.game_folder.as_ref().map(|g| g.join("Modules"))
+        self.game_folder.as_ref().map(|g| child_ci(g, "modules"))
     }
 
     pub fn campaigns(&self) -> Option<PathBuf> {
-        self.game_folder.as_ref().map(|g| g.join("Campaigns"))
+        self.game_folder.as_ref().map(|g| child_ci(g, "campaigns"))
     }
 
     pub fn is_enhanced_edition(&self) -> bool {
-        self.game_folder
-            .as_ref()
-            .is_some_and(|g| g.join("enhanced").exists() || g.join("enhanced/Data").exists())
+        self.enhanced().is_some_and(|e| e.exists())
     }
 
     pub fn is_steam_installation(&self) -> bool {
@@ -755,6 +756,34 @@ fn windows_profile_to_wsl_home(userprofile: &str) -> Option<PathBuf> {
     )))
 }
 
+/// Whether `path` is a game install: every one ships `data/2da.zip`, and
+/// without it no game data can load.
+pub fn is_game_install(path: &Path) -> bool {
+    child_ci(&child_ci(path, "data"), "2da.zip").is_file()
+}
+
+/// `parent/name`, matched case-insensitively when that exact spelling is
+/// missing: Windows ignores case, Linux file systems do not.
+pub fn child_ci(parent: &Path, name: &str) -> PathBuf {
+    let exact = parent.join(name);
+    if exact.exists() {
+        return exact;
+    }
+    std::fs::read_dir(parent)
+        .ok()
+        .and_then(|entries| {
+            entries
+                .flatten()
+                .find(|e| {
+                    e.file_name()
+                        .to_str()
+                        .is_some_and(|n| n.eq_ignore_ascii_case(name))
+                })
+                .map(|e| e.path())
+        })
+        .unwrap_or(exact)
+}
+
 fn canonicalize_or_normalize(p: &Path) -> PathBuf {
     p.canonicalize().unwrap_or_else(|_| {
         let s = p.to_string_lossy();
@@ -800,7 +829,7 @@ struct NWN2PathsConfig {
 mod tests {
     #[cfg(all(target_os = "linux", not(windows)))]
     use super::windows_profile_to_wsl_home;
-    use super::{NWN2Paths, PathSource};
+    use super::{NWN2Paths, PathSource, is_game_install};
     use std::path::PathBuf;
     use std::sync::{LazyLock, Mutex};
     use tempfile::TempDir;
@@ -845,6 +874,36 @@ mod tests {
             custom_module_folders: Vec::new(),
             custom_hak_folders: Vec::new(),
         }
+    }
+
+    #[test]
+    fn test_game_subfolders_resolve_whatever_their_case() {
+        let temp_dir = TempDir::new().expect("failed to create temp dir");
+        let game = temp_dir.path().join("game");
+        std::fs::create_dir_all(game.join("Data")).unwrap();
+        std::fs::create_dir_all(game.join("enhanced").join("data")).unwrap();
+        std::fs::create_dir_all(game.join("CAMPAIGNS")).unwrap();
+        std::fs::create_dir_all(game.join("Modules")).unwrap();
+
+        let paths = paths_for_discovery_test(Some(game.clone()), None, None);
+
+        assert!(paths.data().is_some_and(|p| p.is_dir()));
+        assert!(paths.enhanced_data().is_some_and(|p| p.is_dir()));
+        assert!(paths.campaigns().is_some_and(|p| p.is_dir()));
+        assert!(paths.is_enhanced_edition());
+        assert!(paths.install_modules_dir().is_some_and(|p| p.is_dir()));
+    }
+
+    #[test]
+    fn test_game_install_needs_the_2da_archive() {
+        let temp_dir = TempDir::new().expect("failed to create temp dir");
+        let game = temp_dir.path().join("game");
+        std::fs::create_dir_all(game.join("Data")).unwrap();
+        std::fs::write(game.join("dialog.tlk"), b"").unwrap();
+        assert!(!is_game_install(&game));
+
+        std::fs::write(game.join("Data").join("2DA.zip"), b"").unwrap();
+        assert!(is_game_install(&game));
     }
 
     #[test]

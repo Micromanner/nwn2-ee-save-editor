@@ -75,10 +75,9 @@ pub async fn get_initialization_status(state: State<'_, AppState>) -> CommandRes
 /// Callers should short-circuit `initialize_game_data` when this is true and set
 /// the `needsConfiguration` status instead.
 fn needs_configuration(paths: &crate::config::NWN2Paths) -> bool {
-    match paths.game_folder() {
-        None => true,
-        Some(p) => !p.exists(),
-    }
+    !paths
+        .game_folder()
+        .is_some_and(|p| crate::config::nwn2_paths::is_game_install(p))
 }
 
 #[tauri::command]
@@ -877,10 +876,14 @@ Bane (BAIN) is the ultimate tyrant.
     }
 
     #[test]
-    fn existing_game_folder_does_not_need_configuration() {
+    fn only_a_folder_with_game_data_skips_configuration() {
         let tmp = tempfile::TempDir::new().unwrap();
+        std::fs::create_dir_all(tmp.path().join("data")).unwrap();
         let mut paths = crate::config::NWN2Paths::new();
         paths.set_game_folder_for_test(tmp.path().to_path_buf());
+        assert!(needs_configuration(&paths));
+
+        std::fs::write(tmp.path().join("data").join("2da.zip"), b"").unwrap();
         assert!(!needs_configuration(&paths));
     }
 }

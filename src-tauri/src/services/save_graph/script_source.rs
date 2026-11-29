@@ -44,12 +44,12 @@ impl ParsedSource {
 }
 
 impl GameScripts {
-    pub fn open(game_dir: Option<&Path>) -> Self {
-        let zips: Vec<_> = game_dir
+    pub fn open(data_dir: Option<&Path>) -> Self {
+        let zips: Vec<_> = data_dir
             .map(|dir| {
                 ["scripts.zip", "scripts_x1.zip", "scripts_x2.zip"]
                     .iter()
-                    .filter_map(|name| File::open(dir.join("data").join(name)).ok())
+                    .filter_map(|name| File::open(dir.join(name)).ok())
                     .filter_map(|file| zip::ZipArchive::new(file).ok())
                     .collect()
             })

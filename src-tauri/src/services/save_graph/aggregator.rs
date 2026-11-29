@@ -136,8 +136,7 @@ pub fn build(ctx: BuildContext<'_>) -> Result<SaveGraph, String> {
     }
     let mut modules_out: Vec<AggregatedModule> = Vec::with_capacity(module_entries.len());
 
-    let mut game_scripts =
-        GameScripts::open(ctx.paths.game_folder().map(std::path::PathBuf::as_path));
+    let mut game_scripts = GameScripts::open(ctx.paths.data().as_deref());
     let module_total = module_entries.len();
     let module_paths: Vec<&std::path::Path> = module_entries
         .iter()

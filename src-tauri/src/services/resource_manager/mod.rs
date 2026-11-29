@@ -14,6 +14,7 @@ use tokio::sync::RwLock;
 use tracing::{debug, info, trace, warn};
 
 use crate::config::NWN2Paths;
+use crate::config::nwn2_paths::child_ci;
 use crate::parsers::erf::ErfParser;
 use crate::parsers::gff::GffParser;
 use crate::parsers::tda::TDAParser;
@@ -771,7 +772,7 @@ fn scan_icons(
     let Some(icon_dir) = game_folder.and_then(|gf| {
         ["upscaled", "default"]
             .iter()
-            .map(|flavor| gf.join("ui").join(flavor).join("icons"))
+            .map(|flavor| child_ci(&child_ci(&child_ci(gf, "ui"), flavor), "icons"))
             .find(|dir| dir.exists())
     }) else {
         return (None, icon_file_paths);
@@ -789,13 +790,8 @@ fn scan_icons(
     (Some(icon_dir), icon_file_paths)
 }
 
-/// `dialog.tlk` of a folder, spelled either way (matters on case-sensitive
-/// file systems).
 fn dialog_tlk_in(dir: &Path) -> Option<PathBuf> {
-    ["dialog.tlk", "dialog.TLK"]
-        .iter()
-        .map(|name| dir.join(name))
-        .find(|path| path.is_file())
+    Some(child_ci(dir, "dialog.tlk")).filter(|path| path.is_file())
 }
 
 /// The base talk table. Mods like Kaedrin's PrC Pack ship a merged

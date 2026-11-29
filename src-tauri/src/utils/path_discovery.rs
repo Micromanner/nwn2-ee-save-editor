@@ -3,6 +3,8 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use crate::config::nwn2_paths::is_game_install;
+
 const KNOWN_GAME_FOLDER_NAMES: &[&str] = &[
     "NWN2 Enhanced Edition",
     "Neverwinter Nights 2 Enhanced Edition",
@@ -71,7 +73,7 @@ pub fn discover_nwn2_paths_rust(
     let mut paths_found = 0;
 
     for candidate in &candidate_paths {
-        if !candidate.exists() || !is_nwn2_installation(candidate) {
+        if !is_game_install(candidate) {
             continue;
         }
 
@@ -454,25 +456,6 @@ fn get_gog_install_paths_from_registry() -> Vec<PathBuf> {
 #[cfg(not(target_os = "windows"))]
 fn get_gog_install_paths_from_registry() -> Vec<PathBuf> {
     Vec::new()
-}
-
-fn is_nwn2_installation(path: &Path) -> bool {
-    let indicators = ["data", "dialog.tlk", "nwn2main.exe", "nwn2.exe", "enhanced"];
-
-    if let Ok(entries) = std::fs::read_dir(path) {
-        for entry in entries.flatten() {
-            if let Some(name) = entry.file_name().to_str() {
-                let name_lower = name.to_lowercase();
-                for indicator in &indicators {
-                    if name_lower == indicator.to_lowercase() {
-                        return true;
-                    }
-                }
-            }
-        }
-    }
-
-    false
 }
 
 #[cfg(test)]
