@@ -378,6 +378,29 @@ fn find_steam_workshop_for_app_with_roots(
     None
 }
 
+/// Documents folder inside the Proton prefix of a Steam app (Linux Steam Play).
+pub fn find_proton_documents_for_app(app_id: &str, folder_name: &str) -> Option<PathBuf> {
+    find_proton_documents_for_app_with_roots(app_id, folder_name, get_default_search_roots())
+}
+
+fn find_proton_documents_for_app_with_roots(
+    app_id: &str,
+    folder_name: &str,
+    search_roots: Vec<PathBuf>,
+) -> Option<PathBuf> {
+    discover_steam_library_roots(search_roots)
+        .into_iter()
+        .map(|library_root| {
+            library_root
+                .join("steamapps")
+                .join("compatdata")
+                .join(app_id)
+                .join("pfx/drive_c/users/steamuser/Documents")
+                .join(folder_name)
+        })
+        .find(|docs| docs.is_dir())
+}
+
 fn discover_steam_library_roots(search_roots: Vec<PathBuf>) -> Vec<PathBuf> {
     let mut library_roots = HashSet::new();
 
@@ -462,8 +485,8 @@ fn get_gog_install_paths_from_registry() -> Vec<PathBuf> {
 mod tests {
     use super::{
         KNOWN_GAME_FOLDER_NAMES, build_candidate_paths_from_roots, discover_steam_library_roots,
-        find_steam_installs_via_appmanifest, find_steam_workshop_for_app_with_roots,
-        parse_acf_installdir, parse_steam_libraryfolders,
+        find_proton_documents_for_app_with_roots, find_steam_installs_via_appmanifest,
+        find_steam_workshop_for_app_with_roots, parse_acf_installdir, parse_steam_libraryfolders,
     };
     use std::fs;
     use std::path::PathBuf;
@@ -655,6 +678,38 @@ mod tests {
         let temp_dir = tempfile::tempdir().expect("temp dir");
         let found =
             find_steam_workshop_for_app_with_roots("2738630", vec![temp_dir.path().to_path_buf()]);
+        assert_eq!(found, None);
+    }
+
+    #[test]
+    fn test_find_proton_documents_for_app_in_steam_root() {
+        let temp_dir = tempfile::tempdir().expect("temp dir");
+        let docs = temp_dir
+            .path()
+            .join("steamapps/compatdata/2738630/pfx/drive_c/users/steamuser/Documents")
+            .join("Neverwinter Nights 2");
+        fs::create_dir_all(&docs).expect("docs dir");
+
+        let found = find_proton_documents_for_app_with_roots(
+            "2738630",
+            "Neverwinter Nights 2",
+            vec![temp_dir.path().to_path_buf()],
+        );
+
+        assert_eq!(found, Some(docs));
+    }
+
+    #[test]
+    fn test_find_proton_documents_for_app_returns_none_without_prefix() {
+        let temp_dir = tempfile::tempdir().expect("temp dir");
+        fs::create_dir_all(temp_dir.path().join("steamapps")).expect("steamapps dir");
+
+        let found = find_proton_documents_for_app_with_roots(
+            "2738630",
+            "Neverwinter Nights 2",
+            vec![temp_dir.path().to_path_buf()],
+        );
+
         assert_eq!(found, None);
     }
 

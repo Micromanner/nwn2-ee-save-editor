@@ -321,6 +321,13 @@ impl NWN2Paths {
 
         #[cfg(target_os = "linux")]
         {
+            if let Some(proton_docs) = crate::utils::path_discovery::find_proton_documents_for_app(
+                "2738630",
+                "Neverwinter Nights 2",
+            ) {
+                candidates.push(proton_docs);
+            }
+
             if let Ok(userprofile) = std::env::var("USERPROFILE")
                 && let Some(wsl_home) = windows_profile_to_wsl_home(&userprofile)
             {
