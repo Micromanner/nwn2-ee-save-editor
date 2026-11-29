@@ -45,6 +45,11 @@
       "icons/icon.ico"
     ],
     "externalBin": [],
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": true
+      }
+    },
     "windows": {
       "nsis": {
         "installerIcon": "icons/icon.ico",
