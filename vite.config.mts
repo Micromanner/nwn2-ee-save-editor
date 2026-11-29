@@ -14,6 +14,8 @@ export default defineConfig({
   build: {
     outDir: 'out',
     emptyOutDir: true,
+    // WebKitGTK (Linux) never applies the font when it is fetched from a separate file.
+    assetsInlineLimit: (filePath) => (filePath.endsWith('.woff2') ? true : undefined),
   },
   optimizeDeps: {
     include: [
