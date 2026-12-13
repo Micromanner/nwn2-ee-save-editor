@@ -55,7 +55,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: ubuntu-latest
+          - platform: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
           - platform: windows-latest
             target: x86_64-pc-windows-msvc
@@ -85,10 +85,29 @@ jobs:
           workspaces: src-tauri
 
       - name: install dependencies (ubuntu only)
-        if: matrix.platform == 'ubuntu-latest'
+        if: matrix.platform == 'ubuntu-24.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libfuse2 file gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+          # plugins-base ships appsink. bad, libav, alsa, pulseaudio and gl
+          # complete the set bundleMediaFramework copies into the AppImage.
+          sudo apt-get install -y \
+            libgtk-3-dev \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libfuse2 \
+            file \
+            libgstreamer1.0-dev \
+            libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-base \
+            gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-bad \
+            gstreamer1.0-libav \
+            gstreamer1.0-alsa \
+            gstreamer1.0-pulseaudio \
+            gstreamer1.0-gl \
+            gstreamer1.0-tools
 
       - name: install frontend dependencies
         run: npm ci
@@ -110,7 +129,7 @@ jobs:
             src-tauri/target/release/bundle/nsis/*-setup.exe
 
       - name: Attest Linux binaries
-        if: matrix.platform == 'ubuntu-latest'
+        if: matrix.platform == 'ubuntu-24.04'
         uses: actions/attest-build-provenance@v4.1.0
         with:
           subject-path: |
@@ -136,7 +155,7 @@ jobs:
           7z a "NWN2EE-Save-Editor-${VERSION}-Windows-Portable.zip" ./portable-staging/*
 
       - name: Package Linux AppImage
-        if: matrix.platform == 'ubuntu-latest'
+        if: matrix.platform == 'ubuntu-24.04'
         shell: bash
         run: |
           VERSION="${{ steps.get-version.outputs.version }}"
@@ -145,7 +164,7 @@ jobs:
           cd appimage-staging && zip "../NWN2EE-Save-Editor-${VERSION}-Linux-AppImage.zip" ./* 2>/dev/null || true
 
       - name: Package Linux Deb
-        if: matrix.platform == 'ubuntu-latest'
+        if: matrix.platform == 'ubuntu-24.04'
         shell: bash
         run: |
           VERSION="${{ steps.get-version.outputs.version }}"
@@ -172,7 +191,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload Linux AppImage
-        if: matrix.platform == 'ubuntu-latest'
+        if: matrix.platform == 'ubuntu-24.04'
         uses: actions/upload-artifact@v4
         with:
           name: NWN2EE-Save-Editor-${{ steps.get-version.outputs.version }}-Linux-AppImage
@@ -181,7 +200,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload Linux Deb
-        if: matrix.platform == 'ubuntu-latest'
+        if: matrix.platform == 'ubuntu-24.04'
         uses: actions/upload-artifact@v4
         with:
           name: NWN2EE-Save-Editor-${{ steps.get-version.outputs.version }}-Linux-Deb
