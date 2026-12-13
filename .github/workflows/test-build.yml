@@ -188,3 +188,39 @@ jobs:
           path: NWN2EE-Save-Editor-${{ steps.get-version.outputs.version }}-Linux-Deb.zip
           retention-days: 7
           if-no-files-found: ignore
+
+  build-arch:
+    needs: [check]
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Prepare Arch image
+        run: |
+          set -euo pipefail
+          pacman -Syu --noconfirm --needed git
+
+      - uses: actions/checkout@v4
+
+      - name: Build Arch package
+        id: package
+        run: bash packaging/arch/ci-build.sh
+
+      - name: Attest Arch package
+        uses: actions/attest-build-provenance@v4.1.0
+        with:
+          subject-path: ${{ steps.package.outputs.asset }}
+
+      - name: Upload Arch package
+        uses: actions/upload-artifact@v4
+        with:
+          name: NWN2EE-Save-Editor-${{ steps.package.outputs.version }}-Arch-x86_64
+          path: ${{ steps.package.outputs.asset }}
+          retention-days: 7
+          if-no-files-found: error

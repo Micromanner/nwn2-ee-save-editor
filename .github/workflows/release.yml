@@ -201,3 +201,40 @@ jobs:
           files: |
             NWN2EE-Save-Editor-${{ needs.create-release.outputs.version }}-Linux-AppImage.zip
             NWN2EE-Save-Editor-${{ needs.create-release.outputs.version }}-Linux-Deb.zip
+
+  # Built on Arch so the binary links that distro's WebKitGTK, GTK and
+  # GStreamer instead of the copies bundled into the Ubuntu AppImage.
+  build-arch:
+    needs: create-release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Prepare Arch image
+        run: |
+          set -euo pipefail
+          pacman -Syu --noconfirm --needed git
+
+      - uses: actions/checkout@v4
+
+      - name: Build Arch package
+        id: package
+        run: bash packaging/arch/ci-build.sh "${{ needs.create-release.outputs.version }}"
+
+      - name: Attest Arch package
+        uses: actions/attest-build-provenance@v4.1.0
+        with:
+          subject-path: ${{ steps.package.outputs.asset }}
+
+      - name: Upload Arch package to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.create-release.outputs.version }}
+          draft: true
+          files: ${{ steps.package.outputs.asset }}
