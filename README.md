@@ -130,6 +130,8 @@
 - Neverwinter Nights 2 Enhanced Edition or the original Neverwinter Nights 2
 - Quest editing requires Windows and the Enhanced Edition
 
+The AppImage and Deb packages are built on Ubuntu 24.04. The AppImage bundles GStreamer, including the `appsink` plugin WebKit needs. On Linux the editor disables WebKit's DMA-BUF renderer unless `WEBKIT_DISABLE_DMABUF_RENDERER` is already set.
+
 Arch Linux and Arch-based distributions can install the release asset `NWN2EE-Save-Editor-<version>-Arch-x86_64.pkg.tar.zst`. It is built on Arch and links the system WebKitGTK, GTK and GStreamer libraries:
 
 ```bash
