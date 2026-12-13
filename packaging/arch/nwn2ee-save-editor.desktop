@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=NWN2EE Save Editor
+GenericName=Save Editor
+Comment=Edit Neverwinter Nights 2 Enhanced Edition saves
+Exec=nwn2ee-save-editor
+Icon=nwn2ee-save-editor
+Terminal=false
+Categories=Game;Utility;
+Keywords=nwn2;nwn2ee;neverwinter;save;editor;
+StartupNotify=true
+StartupWMClass=com.nwn2ee.saveeditor
