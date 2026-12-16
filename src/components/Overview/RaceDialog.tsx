@@ -92,25 +92,25 @@ export function RaceDialog({ isOpen, currentRaceId, currentSubrace, onClose, onS
     setExpandedRaceId(currentRaceId ?? null);
     setSelectedRaceId(currentRaceId ?? null);
     setSelectedSubrace(currentSubrace ?? null);
-    setSubraces([]);
   };
 
   useEffect(() => {
-    if (!isOpen || expandedRaceId === null) return;
+    setSubraces([]);
+    if (!isOpen || selectedRaceId === null) return;
+    let active = true;
     setLoadingSubraces(true);
-    invoke<AvailableSubrace[]>('get_subraces_for_race', { raceId: expandedRaceId })
+    invoke<AvailableSubrace[]>('get_subraces_for_race', { raceId: selectedRaceId })
       .then(res => {
+        if (!active) return;
         setSubraces(res);
-        if (res.length === 1) {
-          setSelectedSubrace(res[0].name);
-        }
       })
-      .catch(() => setSubraces([]))
-      .finally(() => setLoadingSubraces(false));
-  }, [isOpen, expandedRaceId]);
+      .catch(() => { if (active) setSubraces([]); })
+      .finally(() => { if (active) setLoadingSubraces(false); });
+    return () => { active = false; };
+  }, [isOpen, selectedRaceId]);
 
   const hasMultipleSubraces = expandedRaceId !== null && subraces.length > 1;
-  const singleSubrace = expandedRaceId !== null && subraces.length === 1 ? subraces[0] : null;
+  const singleSubrace = subraces.length === 1 ? subraces[0] : null;
 
   const handleRaceClick = (raceId: number) => {
     if (expandedRaceId === raceId) {
@@ -118,6 +118,8 @@ export function RaceDialog({ isOpen, currentRaceId, currentSubrace, onClose, onS
       return;
     }
     setExpandedRaceId(raceId);
+    if (selectedRaceId === raceId) return;
+    setSubraces([]);
     setSelectedRaceId(raceId);
     setSelectedSubrace(null);
   };
@@ -134,19 +136,16 @@ export function RaceDialog({ isOpen, currentRaceId, currentSubrace, onClose, onS
   }, [search, races]);
 
   const detail = races.find(r => r.id === selectedRaceId) ?? null;
-  const selectedSub = useMemo(() => {
-    if (selectedSubrace === null) return null;
-    return subraces.find(s => s.name === selectedSubrace) ?? null;
-  }, [selectedSubrace, subraces]);
+  const selectedSub = singleSubrace ?? subraces.find(s => s.name === selectedSubrace);
+  // A null label lets the backend silently choose the parent race's default.
+  const canConfirm = !loadingSubraces && selectedSub != null && selectedSub.base_race === selectedRaceId;
 
   const displayDescription = selectedSub?.description ?? detail?.description ?? null;
   const displayName = selectedSub ? selectedSub.name : detail?.name ?? null;
 
   const handleConfirm = () => {
-    if (selectedRaceId !== null) {
-      const subLabel = selectedSub?.label ?? null;
-      onSelect(selectedRaceId, subLabel);
-    }
+    if (!canConfirm) return;
+    onSelect(selectedSub.base_race, selectedSub.label);
     onClose();
   };
 
@@ -164,7 +163,7 @@ export function RaceDialog({ isOpen, currentRaceId, currentSubrace, onClose, onS
           intent="primary"
           onClick={handleConfirm}
           style={{ background: T.accent }}
-          disabled={selectedRaceId === null}
+          disabled={!canConfirm}
         />
       }
     >

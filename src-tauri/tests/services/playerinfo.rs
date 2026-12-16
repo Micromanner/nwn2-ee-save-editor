@@ -157,3 +157,101 @@ async fn test_player_save_rebuilds_game_written_playerinfo() {
     assert_eq!(info.data.scores, [22, 16, 14, 8, 10, 8]);
     assert_eq!(std::fs::read(&path).unwrap(), original);
 }
+
+#[tokio::test]
+async fn test_human_to_aasimar_save() {
+    use app_lib::commands::{character, gamedata, overview, session};
+    use app_lib::parsers::gff::GffParser;
+    use app_lib::services::savegame_handler::SaveGameHandler;
+    use app_lib::state::AppState;
+    use serde_json::{Value, json};
+    use tauri::Manager;
+    use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets};
+
+    let ctx = crate::common::create_test_context().await;
+    let (_tmp, path) = crate::common::temp_save_copy("user_save_linux");
+    let mut state = AppState::new();
+    *state.game_data.write() = ctx.game_data;
+    state.resource_manager = ctx.resource_manager;
+    crate::common::load_save(&mut state.session.write(), &path);
+    let app = mock_builder()
+        .manage(state)
+        .invoke_handler(tauri::generate_handler![
+            gamedata::get_subraces_for_race,
+            character::change_race,
+            overview::get_overview_state,
+            session::save_character,
+        ])
+        .build(mock_context(noop_assets()))
+        .unwrap();
+    let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .unwrap();
+    let invoke = |cmd: &str, body: Value| {
+        get_ipc_response(
+            &window,
+            tauri::webview::InvokeRequest {
+                cmd: cmd.into(),
+                callback: tauri::ipc::CallbackFn(0),
+                error: tauri::ipc::CallbackFn(1),
+                url: window.url().unwrap(),
+                body: tauri::ipc::InvokeBody::Json(body),
+                headers: Default::default(),
+                invoke_key: tauri::test::INVOKE_KEY.into(),
+            },
+        )
+        .unwrap_or_else(|e| panic!("{cmd}: {e}"))
+        .deserialize::<Value>()
+        .unwrap()
+    };
+
+    assert_eq!(invoke("get_overview_state", json!({}))["race_id"], 6);
+    let choices = invoke("get_subraces_for_race", json!({"raceId": 21}));
+    let aasimar = choices
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == 13)
+        .unwrap();
+    assert_eq!(aasimar["label"], "Aasimar");
+    let changed = invoke(
+        "change_race",
+        json!({"raceId": aasimar["base_race"], "subrace": aasimar["label"]}),
+    );
+    assert_eq!(changed["new_subrace"], aasimar["label"]);
+    let displayed = invoke("get_overview_state", json!({}));
+    assert_eq!(displayed["race_id"], 21);
+    assert_eq!(displayed["race_name"], aasimar["name"]);
+    assert_eq!(
+        invoke("save_character", json!({"filePath": null}))["saved"],
+        true
+    );
+
+    let handler = SaveGameHandler::new(&path).unwrap();
+    let root = |bytes| {
+        GffParser::from_bytes(bytes)
+            .unwrap()
+            .read_owned_struct(0)
+            .unwrap()
+    };
+    let bic = root(handler.extract_player_bic().unwrap().unwrap());
+    let ifo = root(handler.extract_player_data().unwrap());
+    let GffValue::ListOwned(players) = &ifo["Mod_PlayerList"] else {
+        panic!("missing player list");
+    };
+    for fields in [&bic, &players[0]] {
+        assert!(matches!(fields["Race"], GffValue::Byte(21)));
+        assert!(matches!(fields["Subrace"], GffValue::Byte(13)));
+    }
+    let info = PlayerInfo::load(path.join("playerinfo.bin")).unwrap();
+    assert_eq!(info.data.subrace, displayed["race_name"]);
+
+    // Discard the editor's in-memory character before checking what reload displays.
+    let state = app.state::<AppState>();
+    *state.session.write() = SessionState::new();
+    crate::common::load_save(&mut state.session.write(), &path);
+    let reloaded = invoke("get_overview_state", json!({}));
+    for key in ["race_id", "race_name", "subrace"] {
+        assert_eq!(reloaded[key], displayed[key], "{key} changed on reload");
+    }
+}
