@@ -28,7 +28,7 @@ fn dump_quest_decodes() {
     }
     let handler = SaveGameHandler::new(std::path::Path::new(&save)).expect("handler");
     let mut paths = NWN2Paths::new();
-    paths.set_game_folder(&install).expect("game folder");
+    paths.set_game_folder_for_test(install.clone());
     if let Ok(docs) = std::env::var("QUEST_DECODE_DOCS") {
         paths.set_documents_folder(docs).expect("documents folder");
     }

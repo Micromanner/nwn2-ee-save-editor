@@ -15,7 +15,10 @@ fn dump_all_2das() {
     for zip_name in ["2da.zip", "2da_x1.zip", "2da_x2.zip"] {
         let mut archive =
             zip::ZipArchive::new(std::fs::File::open(data.join(zip_name)).unwrap()).unwrap();
-        let mut names: Vec<String> = archive.file_names().map(str::to_string).collect();
+        let mut names: Vec<String> = archive
+            .file_names()
+            .map(|name| name.unwrap().into_owned())
+            .collect();
         names.sort();
         for name in names.iter().filter(|n| n.to_lowercase().ends_with(".2da")) {
             let mut bytes = Vec::new();

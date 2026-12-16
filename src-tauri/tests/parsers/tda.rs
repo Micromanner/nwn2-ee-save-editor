@@ -482,7 +482,7 @@ async fn test_2da_files_tab_character_usage() {
 
         for i in 0..archive.len() {
             let mut entry = archive.by_index(i).expect("Failed to read entry");
-            let name = entry.name().to_string();
+            let name = entry.name().unwrap().into_owned();
 
             if !name.to_lowercase().ends_with(".2da") {
                 continue;

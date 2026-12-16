@@ -452,7 +452,7 @@ impl SaveGameHandler {
         let mut written: HashSet<&str> = HashSet::new();
         for i in 0..src.len() {
             let entry = src.by_index_raw(i)?;
-            let name = entry.name().to_string();
+            let name = entry.name()?.into_owned();
             match entries
                 .iter()
                 .find(|(staged, _)| staged.eq_ignore_ascii_case(&name))
@@ -511,7 +511,7 @@ impl SaveGameHandler {
                 for i in 0..archive.len() {
                     let entry = archive.by_index(i)?;
                     files.push(FileInfo {
-                        name: entry.name().to_string(),
+                        name: entry.name()?.into_owned(),
                         size: entry.size(),
                         compressed_size: entry.compressed_size(),
                         compression: format!("{:?}", entry.compression()),
@@ -542,7 +542,10 @@ impl SaveGameHandler {
         match self.format {
             SaveFormat::Ee => {
                 let archive = ZipArchive::new(File::open(&self.zip_path)?)?;
-                let mut names: Vec<String> = archive.file_names().map(str::to_string).collect();
+                let mut names: Vec<String> = archive
+                    .file_names()
+                    .map(|name| name.map(std::borrow::Cow::into_owned))
+                    .collect::<Result<_, _>>()?;
                 if let Some(pending) = self.batch.as_ref() {
                     for name in pending.zip.keys() {
                         if !names.iter().any(|n| n == name) {

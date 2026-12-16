@@ -206,10 +206,10 @@ async fn scan_zero_tint_accessories() {
         let mut n = 0;
         for i in 0..ar.len() {
             let mut e = ar.by_index(i).unwrap();
-            if !e.name().to_lowercase().ends_with(".uti") {
+            if !e.name().unwrap().to_lowercase().ends_with(".uti") {
                 continue;
             }
-            let name = e.name().to_string();
+            let name = e.name().unwrap().into_owned();
             let mut b = vec![];
             e.read_to_end(&mut b).unwrap();
             n += 1;
@@ -232,11 +232,11 @@ async fn scan_zero_tint_accessories() {
             let mut ar = zip::ZipArchive::new(std::fs::File::open(p).unwrap()).unwrap();
             for i in 0..ar.len() {
                 let mut e = ar.by_index(i).unwrap();
-                let name = e.name().to_lowercase();
+                let name = e.name().unwrap().to_lowercase();
                 if !(name.ends_with(".bic") || name.ends_with(".ros") || name.ends_with(".ifo")) {
                     continue;
                 }
-                let label = format!("{}!{}", p.to_string_lossy(), e.name());
+                let label = format!("{}!{}", p.to_string_lossy(), e.name().unwrap());
                 let mut b = vec![];
                 e.read_to_end(&mut b).unwrap();
                 if let Some(m) = load(b) {

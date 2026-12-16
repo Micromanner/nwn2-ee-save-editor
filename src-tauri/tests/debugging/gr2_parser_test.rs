@@ -14,7 +14,7 @@ fn extract_file_from_zip(zip_path: &str, name_pattern: &str) -> Option<Vec<u8>> 
     let mut archive = zip::ZipArchive::new(file).ok()?;
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).ok()?;
-        if entry.name().to_ascii_lowercase().ends_with(name_pattern) {
+        if entry.name().unwrap().to_ascii_lowercase().ends_with(name_pattern) {
             let mut buf = Vec::new();
             entry.read_to_end(&mut buf).ok()?;
             return Some(buf);

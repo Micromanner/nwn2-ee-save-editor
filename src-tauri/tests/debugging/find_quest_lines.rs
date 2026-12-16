@@ -31,7 +31,7 @@ fn find_quest_lines() {
     let install = common::nwn2_install_path();
     let handler = SaveGameHandler::new(std::path::Path::new(&save)).unwrap();
     let mut paths = NWN2Paths::new();
-    paths.set_game_folder(&install).unwrap();
+    paths.set_game_folder_for_test(install.clone());
     let (module_info, module_vars) = extract_module_info(&handler, &paths).unwrap();
     let cache_dir = TempDir::new().unwrap();
     let client =

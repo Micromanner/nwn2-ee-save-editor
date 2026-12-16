@@ -31,8 +31,10 @@ pub fn scan_zip(zip_path: &Path) -> Result<Vec<ZipEntry>, String> {
             continue;
         };
 
-        let name = file.name().to_string();
-        let p = Path::new(&name);
+        let Ok(name) = file.name() else {
+            continue;
+        };
+        let p = Path::new(name.as_ref());
 
         let Some(stem) = p.file_stem().and_then(|s| s.to_str()) else {
             continue;
@@ -44,7 +46,7 @@ pub fn scan_zip(zip_path: &Path) -> Result<Vec<ZipEntry>, String> {
         entries.push(ZipEntry {
             stem: stem.to_lowercase(),
             extension: ext.to_lowercase(),
-            internal_path: name,
+            internal_path: name.into_owned(),
             zip_path: zip_path.to_path_buf(),
             size: file.size(),
             location: ZipEntryLocation::from_raw_entry(&file),

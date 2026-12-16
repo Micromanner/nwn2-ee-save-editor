@@ -40,8 +40,7 @@ mod tests {
         let bytes = writer.write(fields).unwrap();
         fs::write(&cam_file, bytes).unwrap();
 
-        let mut paths = NWN2Paths::new();
-        let _ = paths.set_game_folder(temp_dir.path().to_str().unwrap());
+        let paths = NWN2Paths::for_test_root(temp_dir.path());
 
         (temp_dir, paths, cam_file)
     }
@@ -79,8 +78,7 @@ mod tests {
         let cam_file = campaign_dir.join("campaign.cam");
         fs::copy(&fixture_src, &cam_file).unwrap();
 
-        let mut paths = NWN2Paths::new();
-        let _ = paths.set_game_folder(temp_dir.path().to_str().unwrap());
+        let paths = NWN2Paths::for_test_root(temp_dir.path());
 
         let original_bytes = fs::read(&cam_file).unwrap();
         let original = GffParser::from_bytes(original_bytes)
