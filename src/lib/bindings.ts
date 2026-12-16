@@ -569,6 +569,7 @@ export interface SkillsState {
   /** Class new ranks are bought as (the class taken at the last level). */
   levelling_class_id: number | null;
   levelling_class_name: string | null;
+  has_able_learner?: boolean;
 }
 
 // =============================================================================

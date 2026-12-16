@@ -28,7 +28,8 @@ use specta::Type;
 use tracing::warn;
 
 const MAX_SKILL_RANK: i32 = 127;
-pub const ABLE_LEARNER_FEAT_ID: i32 = 406;
+/// `FEAT_ABLE_LEARNER` in `feat.2da`: cross-class skill ranks cost 1 point instead of 2.
+pub const ABLE_LEARNER_FEAT_ID: i32 = 1774;
 /// `FEAT_SKILLED` from `race_feat_human.2da`: the engine grants +1 skill point
 /// per level (x4 at level 1) to whoever has it. NWN2 has no race skill-point
 /// column; this feat is the only source of the human bonus.
@@ -1366,5 +1367,23 @@ mod tests {
             -bought
         );
         assert_eq!(character.get_available_skill_points(), unspent);
+    }
+
+    #[test]
+    fn test_able_learner_feat_id_reduces_cross_class_cost() {
+        let mut character = create_sorcerer_then_fighter();
+        let game_data = game_data_with_sorcerer_and_fighter();
+
+        // Without Able Learner, Lore is cross-class for Fighter (cost 2 per rank).
+        assert_eq!(character.skill_change_cost(LORE, 5, &game_data), 2);
+
+        // Feat 406 (Skill Focus: Tumble) must not count as Able Learner.
+        character.add_feat(FeatId(406)).unwrap();
+        assert_eq!(character.skill_change_cost(LORE, 5, &game_data), 2);
+
+        // Feat 1774 (FEAT_ABLE_LEARNER) reduces cross-class cost to 1 per rank.
+        character.add_feat(FeatId(ABLE_LEARNER_FEAT_ID)).unwrap();
+        assert_eq!(ABLE_LEARNER_FEAT_ID, 1774);
+        assert_eq!(character.skill_change_cost(LORE, 5, &game_data), 1);
     }
 }

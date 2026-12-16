@@ -542,6 +542,20 @@ const OR_REQ_FEAT_COLUMNS: [&str; 6] = [
 ];
 
 /// Epithet feat of every domain, including those `domains.2da` leaves blank.
+/// Ability score permanently increased by +1 when taking one of the epic
+/// Great `<Ability>` I-X feats (`feat.2da` rows 764..=823).
+pub(crate) fn epic_great_ability(feat_id: FeatId) -> Option<AbilityIndex> {
+    match feat_id.0 {
+        764..=773 => Some(AbilityIndex::CHA),
+        774..=783 => Some(AbilityIndex::CON),
+        784..=793 => Some(AbilityIndex::DEX),
+        794..=803 => Some(AbilityIndex::INT),
+        804..=813 => Some(AbilityIndex::WIS),
+        814..=823 => Some(AbilityIndex::STR),
+        _ => None,
+    }
+}
+
 pub fn domain_epithet_feats(game_data: &GameData) -> HashSet<i32> {
     let Some(domains_table) = game_data.get_table("domains") else {
         return HashSet::new();
@@ -754,6 +768,13 @@ impl Character {
             }
         }
 
+        let mut feat_ability_bonuses = [0i32; 6];
+        for &added in &to_add {
+            if let Some(ability) = epic_great_ability(added) {
+                feat_ability_bonuses[ability.0 as usize] += 1;
+            }
+        }
+
         let effective = self.get_effective_abilities(game_data);
         let raises: Vec<(AbilityIndex, i32, i32)> = AbilityIndex::all()
             .into_iter()
@@ -763,15 +784,21 @@ impl Character {
                 (missing > 0).then_some((ability, old_value, old_value + missing))
             })
             .collect();
-        if let Some(&(ability, _, value)) =
-            raises.iter().find(|&&(_, _, value)| value > ABILITY_MAX)
-        {
-            return Err(CharacterError::OutOfRange {
-                field: ability.gff_field(),
-                value,
-                min: ABILITY_MIN,
-                max: ABILITY_MAX,
-            });
+
+        for ability in AbilityIndex::all() {
+            let prereq_value = raises
+                .iter()
+                .find(|&&(a, _, _)| a == ability)
+                .map_or_else(|| self.base_ability(ability), |&(_, _, v)| v);
+            let final_value = prereq_value + feat_ability_bonuses[ability.0 as usize];
+            if final_value > ABILITY_MAX {
+                return Err(CharacterError::OutOfRange {
+                    field: ability.gff_field(),
+                    value: final_value,
+                    min: ABILITY_MIN,
+                    max: ABILITY_MAX,
+                });
+            }
         }
 
         for (ability, old_value, new_value) in raises {
@@ -781,6 +808,29 @@ impl Character {
                 old_value,
                 new_value,
             });
+        }
+
+        for ability in AbilityIndex::all() {
+            let bonus = feat_ability_bonuses[ability.0 as usize];
+            if bonus == 0 {
+                continue;
+            }
+            let old_base = self.base_ability(ability);
+            let new_base = old_base + bonus;
+            self.set_epic_feat_ability(ability, new_base, game_data)?;
+            if let Some(existing) = result
+                .auto_modified_abilities
+                .iter_mut()
+                .find(|c| c.ability == ability.gff_field())
+            {
+                existing.new_value = new_base;
+            } else {
+                result.auto_modified_abilities.push(AbilityChange {
+                    ability: ability.gff_field().to_string(),
+                    old_value: old_base,
+                    new_value: new_base,
+                });
+            }
         }
 
         for added in to_add {
@@ -798,6 +848,40 @@ impl Character {
         Ok(result)
     }
 
+    // Feat bonuses do not consume level-up ability increases.
+    fn set_epic_feat_ability(
+        &mut self,
+        ability: AbilityIndex,
+        value: i32,
+        game_data: &GameData,
+    ) -> Result<(), CharacterError> {
+        let old_con =
+            (ability == AbilityIndex::CON).then(|| self.get_effective_abilities(game_data).con);
+        self.set_ability(ability, value)?;
+        if let Some(old_con) = old_con {
+            self.recalculate_hit_points(old_con, self.get_effective_abilities(game_data).con);
+        }
+        Ok(())
+    }
+
+    pub fn remove_feat_with_effects(
+        &mut self,
+        feat_id: FeatId,
+        game_data: &GameData,
+    ) -> Result<(), CharacterError> {
+        if let Some(ability) = epic_great_ability(feat_id) {
+            if !self.has_feat(feat_id) {
+                return Err(CharacterError::FeatNotFound(feat_id.0));
+            }
+            let old_value = self.base_ability(ability);
+            if old_value > ABILITY_MIN {
+                self.set_epic_feat_ability(ability, old_value - 1, game_data)?;
+            }
+        }
+        self.remove_feat(feat_id)
+    }
+
+    /// Remove only the feat entry, mirroring add_feat_with_source.
     pub fn remove_feat(&mut self, feat_id: FeatId) -> Result<(), CharacterError> {
         if !self.has_feat(feat_id) {
             return Err(CharacterError::FeatNotFound(feat_id.0));
@@ -2512,5 +2596,109 @@ mod tests {
         }
 
         assert_eq!(character.feat_count(), 0);
+    }
+
+    #[test]
+    fn test_epic_great_ability_add_and_remove() {
+        use crate::loaders::LoadedTable;
+        use crate::parsers::tda::TDAParser;
+        use crate::parsers::tlk::TLKParser;
+        use std::sync::Arc;
+
+        let mut feat_2da = String::from("2DA V2.0\n\n\tLABEL\tFEAT\tPREREQFEAT1\tPREREQFEAT2\n");
+        for row in 0..=823 {
+            let (label, prereq1) = match row {
+                774 => ("FEAT_EPIC_GREAT_CONSTITUTION_1", "****".to_string()),
+                814 => ("FEAT_EPIC_GREAT_STRENGTH_1", "****".to_string()),
+                815 => ("FEAT_EPIC_GREAT_STRENGTH_2", "814".to_string()),
+                816 => ("FEAT_EPIC_GREAT_STRENGTH_3", "815".to_string()),
+                _ => ("****", "****".to_string()),
+            };
+            feat_2da.push_str(&format!("{row}\t{label}\t****\t{prereq1}\t****\n"));
+        }
+
+        let mut parser = TDAParser::new();
+        parser.parse_from_string(&feat_2da).unwrap();
+        let mut game_data = GameData::new(Arc::new(std::sync::RwLock::new(TLKParser::default())));
+        game_data.tables.insert(
+            "feat".to_string(),
+            LoadedTable {
+                name: "feat".to_string(),
+                parser: Arc::new(parser),
+            },
+        );
+
+        let mut fields = IndexMap::new();
+        fields.insert("Str".to_string(), GffValue::Byte(20));
+        fields.insert("Dex".to_string(), GffValue::Byte(10));
+        fields.insert("Con".to_string(), GffValue::Byte(13));
+        fields.insert("Int".to_string(), GffValue::Byte(10));
+        fields.insert("Wis".to_string(), GffValue::Byte(10));
+        fields.insert("Cha".to_string(), GffValue::Byte(10));
+        fields.insert("MaxHitPoints".to_string(), GffValue::Short(100));
+        fields.insert("CurrentHitPoints".to_string(), GffValue::Short(100));
+        let mut class_entry = IndexMap::new();
+        class_entry.insert("Class".to_string(), GffValue::Int(4));
+        class_entry.insert("ClassLevel".to_string(), GffValue::Short(21));
+        fields.insert(
+            "ClassList".to_string(),
+            GffValue::ListOwned(vec![class_entry]),
+        );
+        let mut character = Character::from_gff(fields).unwrap();
+
+        let res = character
+            .add_feat_with_prerequisites(FeatId(816), FeatSource::Manual, &game_data)
+            .unwrap();
+        assert_eq!(character.base_ability(AbilityIndex::STR), 23);
+        assert_eq!(res.auto_added_feats.len(), 2);
+        assert_eq!(res.auto_modified_abilities.len(), 1);
+        assert_eq!(res.auto_modified_abilities[0].old_value, 20);
+        assert_eq!(res.auto_modified_abilities[0].new_value, 23);
+
+        character
+            .remove_feat_with_effects(FeatId(816), &game_data)
+            .unwrap();
+        assert_eq!(character.base_ability(AbilityIndex::STR), 22);
+
+        character
+            .add_feat_with_prerequisites(FeatId(774), FeatSource::Manual, &game_data)
+            .unwrap();
+        assert_eq!(character.base_ability(AbilityIndex::CON), 14);
+        assert_eq!(character.max_hp(), 121);
+
+        character
+            .remove_feat_with_effects(FeatId(774), &game_data)
+            .unwrap();
+        assert_eq!(character.base_ability(AbilityIndex::CON), 13);
+        assert_eq!(character.max_hp(), 100);
+
+        let mut races = TDAParser::new();
+        races
+            .parse_from_string("2DA V2.0\n\n\tLABEL\tCONAdjust\n0\tCustom\t1\n")
+            .unwrap();
+        game_data.tables.insert(
+            "racialtypes".to_string(),
+            LoadedTable {
+                name: "racialtypes".to_string(),
+                parser: Arc::new(races),
+            },
+        );
+        character.set_byte("Race", 0);
+        character.set_current_hp(75);
+        for (base, hp_gain) in [(13, 0), (14, 21)] {
+            character.set_ability(AbilityIndex::CON, base).unwrap();
+            assert_eq!(character.get_effective_abilities(&game_data).con, base + 1);
+            character
+                .add_feat_with_prerequisites(FeatId(774), FeatSource::Manual, &game_data)
+                .unwrap();
+            assert_eq!(character.max_hp(), 100 + hp_gain);
+            assert_eq!(character.current_hp(), 75 + hp_gain);
+            character
+                .remove_feat_with_effects(FeatId(774), &game_data)
+                .unwrap();
+            assert_eq!(character.base_ability(AbilityIndex::CON), base);
+            assert_eq!(character.max_hp(), 100);
+            assert_eq!(character.current_hp(), 75);
+        }
     }
 }
