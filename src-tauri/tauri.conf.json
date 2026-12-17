@@ -36,7 +36,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "appimage", "deb"],
+    "targets": ["nsis", "appimage", "deb", "pacman"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -45,9 +45,38 @@
       "icons/icon.ico"
     ],
     "externalBin": [],
+    "license": "MIT",
+    "licenseFile": "../LICENSE",
+    "homepage": "https://github.com/Micromanner/nwn2-ee-save-editor",
+    "shortDescription": "Desktop save editor for Neverwinter Nights 2 Enhanced Edition",
+    "category": "Utility",
     "linux": {
       "appimage": {
         "bundleMediaFramework": true
+      },
+      "pacman": {
+        "pkgname": "nwn2ee-save-editor",
+        "maintainer": "NWN2EE Save Editor contributors <https://github.com/Micromanner/nwn2-ee-save-editor>",
+        "depends": [
+          "librsvg",
+          "gst-plugins-base",
+          "gst-plugins-good",
+          "hicolor-icon-theme",
+          "glib2",
+          "cairo",
+          "gdk-pixbuf2",
+          "libsoup3",
+          "dbus"
+        ],
+        "optdepends": [
+          "libappindicator-gtk3: system tray icon support"
+        ],
+        "files": {
+          "/usr/share/licenses/nwn2ee-save-editor/THIRD_PARTY_LICENSES.md": "../THIRD_PARTY_LICENSES.md",
+          "/usr/share/icons/hicolor/64x64/apps/nwn2ee-save-editor.png": "icons/64x64.png",
+          "/usr/share/icons/hicolor/256x256/apps/nwn2ee-save-editor.png": "icons/128x128@2x.png",
+          "/usr/share/icons/hicolor/512x512/apps/nwn2ee-save-editor.png": "icons/icon.png"
+        }
       }
     },
     "windows": {
