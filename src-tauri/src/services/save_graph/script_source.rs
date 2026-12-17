@@ -56,14 +56,14 @@ impl GameScripts {
             .unwrap_or_default();
         let mut index = HashMap::new();
         for (i, zip) in zips.iter().enumerate() {
-            for name in zip.file_names() {
+            for name in zip.file_names().flatten() {
                 let lower = name.to_ascii_lowercase();
                 if let Some(stem) = lower
                     .rsplit('/')
                     .next()
                     .and_then(|f| f.strip_suffix(".nss"))
                 {
-                    index.insert(stem.to_string(), (i, name.to_string()));
+                    index.insert(stem.to_string(), (i, name.into_owned()));
                 }
             }
         }

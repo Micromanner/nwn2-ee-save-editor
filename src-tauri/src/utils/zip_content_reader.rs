@@ -396,8 +396,10 @@ impl ZipContentReader {
         let mut indices = HashMap::new();
         let mut basenames = HashMap::new();
         for i in 0..archive.len() {
-            if let Ok(file) = archive.by_index_raw(i) {
-                let name = file.name().to_string();
+            if let Ok(file) = archive.by_index_raw(i)
+                && let Ok(name) = file.name()
+            {
+                let name = name.into_owned();
                 let basename = name.rsplit('/').next().unwrap_or(&name).to_lowercase();
                 basenames.insert(basename, name.clone());
                 indices.insert(

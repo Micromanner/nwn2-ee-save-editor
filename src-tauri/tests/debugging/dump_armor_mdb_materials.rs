@@ -194,7 +194,7 @@ fn survey_mdb_specular() {
                 let Ok(mut e) = archive.by_index(i) else {
                     continue;
                 };
-                let n = e.name().to_lowercase();
+                let n = e.name().unwrap().to_lowercase();
                 if !n.ends_with(".mdb") {
                     continue;
                 }

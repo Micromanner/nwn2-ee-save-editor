@@ -37,9 +37,7 @@ fn save_graph_builds_on_classic_campaign() {
     let handler = SaveGameHandler::new(&save_path).expect("handler");
 
     let mut paths = NWN2Paths::new();
-    paths
-        .set_game_folder(&install)
-        .expect("set_game_folder (install must exist for this test)");
+    paths.set_game_folder_for_test(install.clone());
 
     let (module_info, module_vars) =
         extract_module_info(&handler, &paths).expect("extract_module_info");
@@ -248,7 +246,7 @@ fn save_graph_transitions_carry_text_strref() {
     let handler = SaveGameHandler::new(&save_path).expect("handler");
 
     let mut paths = NWN2Paths::new();
-    paths.set_game_folder(&install).expect("set_game_folder");
+    paths.set_game_folder_for_test(install.clone());
 
     let (module_info, module_vars) =
         extract_module_info(&handler, &paths).expect("extract_module_info");

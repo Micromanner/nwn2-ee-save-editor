@@ -104,7 +104,7 @@ pub async fn remove_feat(state: State<'_, AppState>, feat_id: i32) -> CommandRes
             return Ok(());
         }
 
-        character.remove_feat(FeatId(feat_id))?;
+        character.remove_feat_with_effects(FeatId(feat_id), &game_data)?;
         Ok(())
     })
 }

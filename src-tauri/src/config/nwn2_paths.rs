@@ -730,9 +730,24 @@ impl NWN2Paths {
         self.game_folder = None;
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "integration-tests"))]
     pub fn set_game_folder_for_test(&mut self, path: std::path::PathBuf) {
         self.game_folder = Some(path);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn for_test_root(root: &Path) -> Self {
+        Self {
+            game_folder: Some(root.to_path_buf()),
+            documents_folder: Some(root.join("Documents")),
+            steam_workshop_folder: None,
+            game_folder_source: PathSource::Config,
+            documents_folder_source: PathSource::Config,
+            steam_workshop_folder_source: PathSource::Discovery,
+            custom_override_folders: Vec::new(),
+            custom_module_folders: Vec::new(),
+            custom_hak_folders: Vec::new(),
+        }
     }
 }
 

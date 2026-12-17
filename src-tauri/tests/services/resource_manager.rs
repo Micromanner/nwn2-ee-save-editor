@@ -28,6 +28,7 @@ async fn enhanced_edition_textures_override_original_archives() {
             zip::ZipArchive::new(std::fs::File::open(enhanced.join(archive)).unwrap()).unwrap();
         let name = zip
             .file_names()
+            .map(Result::unwrap)
             .find(|name| name.to_lowercase().ends_with(&format!("/{resref}.dds")))
             .unwrap()
             .to_string();

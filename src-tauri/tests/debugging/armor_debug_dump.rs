@@ -85,7 +85,12 @@ fn read_zip_entry(zip_path: &Path, entry_name_suffix: &str) -> Option<Vec<u8>> {
     let mut archive = zip::ZipArchive::new(file).ok()?;
     let suffix_lower = entry_name_suffix.to_lowercase();
     let names: Vec<String> = (0..archive.len())
-        .filter_map(|i| archive.by_index(i).ok().map(|e| e.name().to_string()))
+        .filter_map(|i| {
+            archive
+                .by_index(i)
+                .ok()
+                .map(|e| e.name().unwrap().into_owned())
+        })
         .collect();
     let matched = names
         .iter()
@@ -139,7 +144,7 @@ fn build_mdb_index(game_dir: &Path) -> HashMap<String, String> {
                 let Ok(entry) = archive.by_index(i) else {
                     continue;
                 };
-                let name_lower = entry.name().to_lowercase();
+                let name_lower = entry.name().unwrap().to_lowercase();
                 if name_lower.ends_with(".mdb") {
                     let basename = name_lower
                         .rsplit('/')

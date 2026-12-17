@@ -1,5 +1,5 @@
-use crate::character::SkillSummaryEntry;
-use crate::character::types::SkillId;
+use crate::character::types::{FeatId, SkillId};
+use crate::character::{ABLE_LEARNER_FEAT_ID, SkillSummaryEntry};
 use crate::commands::{CommandError, CommandResult};
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
@@ -22,6 +22,7 @@ pub struct SkillsStateResponse {
     /// Class new ranks are bought as (the class taken at the last level).
     pub levelling_class_id: Option<i32>,
     pub levelling_class_name: Option<String>,
+    pub has_able_learner: bool,
 }
 
 #[tauri::command]
@@ -41,6 +42,7 @@ pub async fn get_skills_state(state: State<'_, AppState>) -> CommandResult<Skill
     let available_points = character.get_available_skill_points();
     let total_spent = character.calculate_total_spent_with_costs(&game_data);
     let levelling_class = character.levelling_class();
+    let has_able_learner = character.has_feat(FeatId(ABLE_LEARNER_FEAT_ID));
 
     Ok(SkillsStateResponse {
         class_skills,
@@ -50,6 +52,7 @@ pub async fn get_skills_state(state: State<'_, AppState>) -> CommandResult<Skill
         levelling_class_id: levelling_class.map(|class_id| class_id.0),
         levelling_class_name: levelling_class
             .map(|class_id| character.get_class_name(class_id, &game_data)),
+        has_able_learner,
     })
 }
 

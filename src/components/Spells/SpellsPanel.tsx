@@ -303,10 +303,14 @@ export function SpellsPanel() {
     const schoolColor = SPELL_SCHOOL_COLORS[schoolKey] || T.textMuted;
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
-        <span className={selected ? 't-semibold' : undefined} style={{
-          color: T.text,
-          flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-        }}>
+        <span
+          className={selected ? 't-semibold' : undefined}
+          title={display(spell.name)}
+          style={{
+            color: T.text,
+            flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+          }}
+        >
           {display(spell.name)}
         </span>
         {spell.is_domain_spell && (
@@ -485,6 +489,7 @@ export function SpellsPanel() {
 
   return (
     <SplitPane
+      storageKey="spells-split-width"
       toolbar={toolbar}
       list={list}
       detail={

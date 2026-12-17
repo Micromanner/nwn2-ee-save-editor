@@ -238,7 +238,7 @@ export function SkillsPanel() {
                         {s.armor_check_penalty && (
                           <Tag minimal className="t-xs" style={{ padding: '0 4px', lineHeight: '16px', background: T.sectionBg, color: T.accent }}>{t('skills.acp')}</Tag>
                         )}
-                        {!s.is_class_skill && (
+                        {!s.is_class_skill && !skillsData.has_able_learner && (
                           <Tag minimal className="t-xs" style={{ padding: '0 4px', lineHeight: '16px', background: T.sectionBg, color: T.textMuted }}>{t('skills.twoPoints')}</Tag>
                         )}
                       </span>
@@ -265,7 +265,9 @@ export function SkillsPanel() {
           </HTMLTable>
           <div style={{ marginTop: 8, display: 'flex', gap: 16, color: T.textMuted }}>
             <span><Tag minimal className="t-xs" style={{ padding: '0 4px', lineHeight: '16px', background: T.sectionBg, color: T.accent }}>{t('skills.acp')}</Tag> {t('skills.armorCheck')}</span>
-            <span><Tag minimal className="t-xs" style={{ padding: '0 4px', lineHeight: '16px', background: T.sectionBg, color: T.textMuted }}>{t('skills.twoPoints')}</Tag> {t('skills.crossClassLegend', { class: levellingClass })}</span>
+            {!skillsData.has_able_learner && (
+              <span><Tag minimal className="t-xs" style={{ padding: '0 4px', lineHeight: '16px', background: T.sectionBg, color: T.textMuted }}>{t('skills.twoPoints')}</Tag> {t('skills.crossClassLegend', { class: levellingClass })}</span>
+            )}
           </div>
         </div>
       </Card>
