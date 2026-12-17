@@ -221,10 +221,19 @@ jobs:
             NWN2EE-Save-Editor-${{ needs.create-release.outputs.version }}-Linux-AppImage.zip
             NWN2EE-Save-Editor-${{ needs.create-release.outputs.version }}-Linux-Deb.zip
 
-  # Built on Arch so the binary links that distro's WebKitGTK, GTK and
-  # GStreamer instead of the copies bundled into the Ubuntu AppImage.
-  build-arch:
-    needs: create-release
+      - name: Upload pacman bundle
+        if: matrix.platform == 'ubuntu-24.04'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pacman-bundle
+          path: src-tauri/target/release/bundle/pacman/
+          if-no-files-found: error
+
+  # Tauri's pacman bundler runs in the Ubuntu job above and writes a PKGBUILD
+  # plus a prebuilt archive. makepkg is Arch-only, so this job only packs that
+  # archive into the .pkg.tar.zst users install.
+  package-arch:
+    needs: [create-release, build-tauri]
     permissions:
       contents: write
       id-token: write
@@ -238,13 +247,37 @@ jobs:
       - name: Prepare Arch image
         run: |
           set -euo pipefail
-          pacman -Syu --noconfirm --needed git
+          pacman -Syu --noconfirm --needed base-devel
+          id builder >/dev/null 2>&1 || useradd --create-home --user-group builder
 
-      - uses: actions/checkout@v4
+      - name: Download pacman bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: pacman-bundle
+          path: pacman
 
-      - name: Build Arch package
+      - name: Build package with makepkg
         id: package
-        run: bash packaging/arch/ci-build.sh "${{ needs.create-release.outputs.version }}"
+        run: |
+          set -euo pipefail
+          chown -R builder:builder pacman
+          (
+            cd pacman
+            runuser -u builder -- makepkg --nodeps --noconfirm --force
+          )
+          version="$(sed -n "s/^_pkgver=//p" pacman/PKGBUILD | tr -d "'\"")"
+          mapfile -t built < <(find pacman -maxdepth 1 -type f -name '*.pkg.tar.zst' | sort)
+          if (( ${#built[@]} != 1 )); then
+            echo "expected one package, found ${#built[@]}" >&2
+            printf '  %s\n' "${built[@]}" >&2
+            exit 1
+          fi
+          asset="NWN2EE-Save-Editor-${version}-Arch-x86_64.pkg.tar.zst"
+          cp -f "${built[0]}" "${asset}"
+          {
+            echo "version=${version}"
+            echo "asset=${asset}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Attest Arch package
         uses: actions/attest-build-provenance@v4.1.0
