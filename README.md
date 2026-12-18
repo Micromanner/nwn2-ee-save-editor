@@ -126,9 +126,17 @@
 
 ## Requirements
 
-- Windows 10 or later, or Linux (AppImage or Deb)
+- Windows 10 or later, or Linux (AppImage, Deb, or an Arch package)
 - Neverwinter Nights 2 Enhanced Edition or the original Neverwinter Nights 2
 - Quest editing requires Windows and the Enhanced Edition
+
+The AppImage, Deb and Arch packages are built on Ubuntu 24.04. The AppImage bundles GStreamer, including the `appsink` plugin WebKit needs. On Linux the editor disables WebKit's DMA-BUF renderer unless `WEBKIT_DISABLE_DMABUF_RENDERER` is already set.
+
+Arch Linux and Arch-based distributions can install the release asset `NWN2EE-Save-Editor-<version>-Arch-x86_64.pkg.tar.zst`. Tauri's pacman bundler produces it from the same Linux build as the Deb, and the package depends on the system WebKitGTK, GTK and GStreamer libraries:
+
+```bash
+sudo pacman -U NWN2EE-Save-Editor-<version>-Arch-x86_64.pkg.tar.zst
+```
 
 ## Known Limitations
 
@@ -144,6 +152,13 @@ npm run tauri:build    # production build
 ```
 
 Requires Node.js 20+ and a stable Rust toolchain. Linux additionally needs the Tauri v2 system packages (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libappindicator3-dev`, `librsvg2-dev`, `patchelf`).
+
+On Linux, `npm run tauri:build` also writes the Arch package sources (`PKGBUILD` and a prebuilt archive) to `src-tauri/target/release/bundle/pacman`. On Arch, turn that into an installable package with:
+
+```bash
+cd src-tauri/target/release/bundle/pacman
+makepkg -si
+```
 
 ## Credits
 

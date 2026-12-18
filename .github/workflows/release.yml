@@ -86,7 +86,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: ubuntu-latest
+          - platform: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
           - platform: windows-latest
             target: x86_64-pc-windows-msvc
@@ -111,10 +111,27 @@ jobs:
           workspaces: src-tauri
 
       - name: install dependencies (ubuntu only)
-        if: matrix.platform == 'ubuntu-latest'
+        if: matrix.platform == 'ubuntu-24.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libfuse2 file gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+          # plugins-base ships appsink. alsa, pulseaudio and gl
+          # complete the set bundleMediaFramework copies into the AppImage.
+          sudo apt-get install -y \
+            libgtk-3-dev \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libfuse2 \
+            file \
+            libgstreamer1.0-dev \
+            libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-base \
+            gstreamer1.0-plugins-good \
+            gstreamer1.0-alsa \
+            gstreamer1.0-pulseaudio \
+            gstreamer1.0-gl \
+            gstreamer1.0-tools
 
       - name: install frontend dependencies
         run: npm ci
@@ -137,7 +154,7 @@ jobs:
             src-tauri/target/release/bundle/nsis/*-setup.exe
 
       - name: Attest Linux binaries
-        if: matrix.platform == 'ubuntu-latest'
+        if: matrix.platform == 'ubuntu-24.04'
         uses: actions/attest-build-provenance@v4.1.0
         with:
           subject-path: |
@@ -175,7 +192,7 @@ jobs:
             NWN2EE-Save-Editor-${{ needs.create-release.outputs.version }}-Windows-Portable.zip
 
       - name: Package Linux AppImage
-        if: matrix.platform == 'ubuntu-latest'
+        if: matrix.platform == 'ubuntu-24.04'
         shell: bash
         run: |
           VERSION="${{ needs.create-release.outputs.version }}"
@@ -184,7 +201,7 @@ jobs:
           cd appimage-staging && zip "../NWN2EE-Save-Editor-${VERSION}-Linux-AppImage.zip" ./*
 
       - name: Package Linux Deb
-        if: matrix.platform == 'ubuntu-latest'
+        if: matrix.platform == 'ubuntu-24.04'
         shell: bash
         run: |
           VERSION="${{ needs.create-release.outputs.version }}"
@@ -193,7 +210,7 @@ jobs:
           cd deb-staging && zip "../NWN2EE-Save-Editor-${VERSION}-Linux-Deb.zip" ./*
 
       - name: Upload Linux Assets to Release
-        if: matrix.platform == 'ubuntu-latest'
+        if: matrix.platform == 'ubuntu-24.04'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.create-release.outputs.version }}
@@ -201,3 +218,73 @@ jobs:
           files: |
             NWN2EE-Save-Editor-${{ needs.create-release.outputs.version }}-Linux-AppImage.zip
             NWN2EE-Save-Editor-${{ needs.create-release.outputs.version }}-Linux-Deb.zip
+
+      - name: Upload pacman bundle
+        if: matrix.platform == 'ubuntu-24.04'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pacman-bundle
+          path: src-tauri/target/release/bundle/pacman/
+          if-no-files-found: error
+
+  # Tauri's pacman bundler runs in the Ubuntu job above and writes a PKGBUILD
+  # plus a prebuilt archive. makepkg is Arch-only, so this job only packs that
+  # archive into the .pkg.tar.zst users install.
+  package-arch:
+    needs: [create-release, build-tauri]
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Prepare Arch image
+        run: |
+          set -euo pipefail
+          pacman -Syu --noconfirm --needed base-devel
+          id builder >/dev/null 2>&1 || useradd --create-home --user-group builder
+
+      - name: Download pacman bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: pacman-bundle
+          path: pacman
+
+      - name: Build package with makepkg
+        id: package
+        run: |
+          set -euo pipefail
+          chown -R builder:builder pacman
+          (
+            cd pacman
+            runuser -u builder -- makepkg --nodeps --noconfirm --force
+          )
+          version="$(sed -n "s/^_pkgver=//p" pacman/PKGBUILD | tr -d "'\"")"
+          mapfile -t built < <(find pacman -maxdepth 1 -type f -name '*.pkg.tar.zst' | sort)
+          if (( ${#built[@]} != 1 )); then
+            echo "expected one package, found ${#built[@]}" >&2
+            printf '  %s\n' "${built[@]}" >&2
+            exit 1
+          fi
+          asset="NWN2EE-Save-Editor-${version}-Arch-x86_64.pkg.tar.zst"
+          cp -f "${built[0]}" "${asset}"
+          {
+            echo "version=${version}"
+            echo "asset=${asset}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Attest Arch package
+        uses: actions/attest-build-provenance@v4.1.0
+        with:
+          subject-path: ${{ steps.package.outputs.asset }}
+
+      - name: Upload Arch package to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.create-release.outputs.version }}
+          draft: true
+          files: ${{ steps.package.outputs.asset }}

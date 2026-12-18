@@ -55,7 +55,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: ubuntu-latest
+          - platform: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
           - platform: windows-latest
             target: x86_64-pc-windows-msvc
@@ -85,10 +85,27 @@ jobs:
           workspaces: src-tauri
 
       - name: install dependencies (ubuntu only)
-        if: matrix.platform == 'ubuntu-latest'
+        if: matrix.platform == 'ubuntu-24.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libfuse2 file gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+          # plugins-base ships appsink. alsa, pulseaudio and gl
+          # complete the set bundleMediaFramework copies into the AppImage.
+          sudo apt-get install -y \
+            libgtk-3-dev \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libfuse2 \
+            file \
+            libgstreamer1.0-dev \
+            libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-base \
+            gstreamer1.0-plugins-good \
+            gstreamer1.0-alsa \
+            gstreamer1.0-pulseaudio \
+            gstreamer1.0-gl \
+            gstreamer1.0-tools
 
       - name: install frontend dependencies
         run: npm ci
@@ -102,7 +119,7 @@ jobs:
           includeUpdaterJson: false
 
       - name: Attest Windows binaries
-        if: matrix.platform == 'windows-latest'
+        if: github.event_name == 'push' && matrix.platform == 'windows-latest'
         uses: actions/attest-build-provenance@v4.1.0
         with:
           subject-path: |
@@ -110,7 +127,7 @@ jobs:
             src-tauri/target/release/bundle/nsis/*-setup.exe
 
       - name: Attest Linux binaries
-        if: matrix.platform == 'ubuntu-latest'
+        if: github.event_name == 'push' && matrix.platform == 'ubuntu-24.04'
         uses: actions/attest-build-provenance@v4.1.0
         with:
           subject-path: |
@@ -136,7 +153,7 @@ jobs:
           7z a "NWN2EE-Save-Editor-${VERSION}-Windows-Portable.zip" ./portable-staging/*
 
       - name: Package Linux AppImage
-        if: matrix.platform == 'ubuntu-latest'
+        if: matrix.platform == 'ubuntu-24.04'
         shell: bash
         run: |
           VERSION="${{ steps.get-version.outputs.version }}"
@@ -145,7 +162,7 @@ jobs:
           cd appimage-staging && zip "../NWN2EE-Save-Editor-${VERSION}-Linux-AppImage.zip" ./* 2>/dev/null || true
 
       - name: Package Linux Deb
-        if: matrix.platform == 'ubuntu-latest'
+        if: matrix.platform == 'ubuntu-24.04'
         shell: bash
         run: |
           VERSION="${{ steps.get-version.outputs.version }}"
@@ -172,7 +189,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload Linux AppImage
-        if: matrix.platform == 'ubuntu-latest'
+        if: matrix.platform == 'ubuntu-24.04'
         uses: actions/upload-artifact@v4
         with:
           name: NWN2EE-Save-Editor-${{ steps.get-version.outputs.version }}-Linux-AppImage
@@ -181,10 +198,80 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload Linux Deb
-        if: matrix.platform == 'ubuntu-latest'
+        if: matrix.platform == 'ubuntu-24.04'
         uses: actions/upload-artifact@v4
         with:
           name: NWN2EE-Save-Editor-${{ steps.get-version.outputs.version }}-Linux-Deb
           path: NWN2EE-Save-Editor-${{ steps.get-version.outputs.version }}-Linux-Deb.zip
           retention-days: 7
           if-no-files-found: ignore
+
+      - name: Upload pacman bundle
+        if: matrix.platform == 'ubuntu-24.04'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pacman-bundle
+          path: src-tauri/target/release/bundle/pacman/
+          if-no-files-found: error
+          retention-days: 1
+
+  package-arch:
+    needs: [build]
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Prepare Arch image
+        run: |
+          set -euo pipefail
+          pacman -Syu --noconfirm --needed base-devel
+          id builder >/dev/null 2>&1 || useradd --create-home --user-group builder
+
+      - name: Download pacman bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: pacman-bundle
+          path: pacman
+
+      - name: Build package with makepkg
+        id: package
+        run: |
+          set -euo pipefail
+          chown -R builder:builder pacman
+          (
+            cd pacman
+            runuser -u builder -- makepkg --nodeps --noconfirm --force
+          )
+          version="$(sed -n "s/^_pkgver=//p" pacman/PKGBUILD | tr -d "'\"")"
+          mapfile -t built < <(find pacman -maxdepth 1 -type f -name '*.pkg.tar.zst' | sort)
+          if (( ${#built[@]} != 1 )); then
+            echo "expected one package, found ${#built[@]}" >&2
+            printf '  %s\n' "${built[@]}" >&2
+            exit 1
+          fi
+          asset="NWN2EE-Save-Editor-${version}-Arch-x86_64.pkg.tar.zst"
+          cp -f "${built[0]}" "${asset}"
+          {
+            echo "version=${version}"
+            echo "asset=${asset}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Attest Arch package
+        if: github.event_name == 'push'
+        uses: actions/attest-build-provenance@v4.1.0
+        with:
+          subject-path: ${{ steps.package.outputs.asset }}
+
+      - name: Upload Arch package
+        uses: actions/upload-artifact@v4
+        with:
+          name: NWN2EE-Save-Editor-${{ steps.package.outputs.version }}-Arch-x86_64
+          path: ${{ steps.package.outputs.asset }}
+          retention-days: 7
+          if-no-files-found: error
