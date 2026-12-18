@@ -114,7 +114,7 @@ jobs:
         if: matrix.platform == 'ubuntu-24.04'
         run: |
           sudo apt-get update
-          # plugins-base ships appsink. bad, libav, alsa, pulseaudio and gl
+          # plugins-base ships appsink. alsa, pulseaudio and gl
           # complete the set bundleMediaFramework copies into the AppImage.
           sudo apt-get install -y \
             libgtk-3-dev \
@@ -128,8 +128,6 @@ jobs:
             libgstreamer-plugins-base1.0-dev \
             gstreamer1.0-plugins-base \
             gstreamer1.0-plugins-good \
-            gstreamer1.0-plugins-bad \
-            gstreamer1.0-libav \
             gstreamer1.0-alsa \
             gstreamer1.0-pulseaudio \
             gstreamer1.0-gl \
