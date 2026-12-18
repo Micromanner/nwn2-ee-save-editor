@@ -121,7 +121,7 @@ jobs:
           includeUpdaterJson: false
 
       - name: Attest Windows binaries
-        if: matrix.platform == 'windows-latest'
+        if: github.event_name == 'push' && matrix.platform == 'windows-latest'
         uses: actions/attest-build-provenance@v4.1.0
         with:
           subject-path: |
@@ -129,7 +129,7 @@ jobs:
             src-tauri/target/release/bundle/nsis/*-setup.exe
 
       - name: Attest Linux binaries
-        if: matrix.platform == 'ubuntu-24.04'
+        if: github.event_name == 'push' && matrix.platform == 'ubuntu-24.04'
         uses: actions/attest-build-provenance@v4.1.0
         with:
           subject-path: |
@@ -265,6 +265,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Attest Arch package
+        if: github.event_name == 'push'
         uses: actions/attest-build-provenance@v4.1.0
         with:
           subject-path: ${{ steps.package.outputs.asset }}
